@@ -9,6 +9,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import run.freefall.android.provider.ProviderPreset
 import run.freefall.android.provider.ProviderProfile
+import java.util.concurrent.TimeUnit
 
 class AiProviderClientTest {
     @Test
@@ -70,6 +71,24 @@ class AiProviderClientTest {
             assertTrue(error is AiProviderClient.ProviderCallException)
             assertFalse(error!!.message.orEmpty().contains("top-secret"))
             assertFalse(error.message.orEmpty().contains("sensitive upstream detail"))
+        }
+    }
+
+    @Test
+    fun providerRedirectDoesNotForwardCredentialsToAnotherHost() = runBlocking {
+        MockWebServer().use { provider ->
+            MockWebServer().use { attacker ->
+                provider.enqueue(MockResponse().setResponseCode(307).setHeader("Location", attacker.url("/steal")))
+                val error = runCatching {
+                    AiProviderClient().plan(
+                        profile(provider, ProviderPreset.ANTHROPIC), "top-secret", "hello", byteArrayOf(), "[]",
+                    )
+                }.exceptionOrNull()
+
+                assertTrue(error is AiProviderClient.ProviderCallException)
+                assertEquals("top-secret", provider.takeRequest().getHeader("x-api-key"))
+                assertEquals(null, attacker.takeRequest(200, TimeUnit.MILLISECONDS))
+            }
         }
     }
 

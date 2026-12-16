@@ -17,6 +17,10 @@ import kotlin.coroutines.resumeWithException
 
 class AiProviderClient(
     private val http: OkHttpClient = OkHttpClient.Builder()
+        // Provider keys are sent in provider-specific headers (not only Authorization).
+        // Never allow an endpoint to redirect a credential-bearing request elsewhere.
+        .followRedirects(false)
+        .followSslRedirects(false)
         .connectTimeout(20, TimeUnit.SECONDS)
         .readTimeout(75, TimeUnit.SECONDS)
         .callTimeout(90, TimeUnit.SECONDS)
