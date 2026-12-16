@@ -140,7 +140,7 @@ impl Mode {
 
 /// `platform` in session.create: which keyboard the planner writes for
 /// (ctrl shortcuts on Android, Windows and Linux, cmd on macOS).
-pub const PLATFORMS: [&str; 4] = ["macos", "windows", "linux", "android"];
+pub const PLATFORMS: [&str; 4] = ["android", "macos", "windows", "linux"];
 
 /// The platform a client binary declares, from its name: "freefall-windows/…"
 /// is windows, "freefall-linux/…" linux and "freefall-android/…" android.
