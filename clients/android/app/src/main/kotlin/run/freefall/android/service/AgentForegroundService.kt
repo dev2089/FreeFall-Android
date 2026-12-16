@@ -7,7 +7,9 @@ import android.app.PendingIntent
 import android.app.Service
 import android.content.Intent
 import android.os.Build
+import android.os.Handler
 import android.os.IBinder
+import android.os.Looper
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
@@ -19,14 +21,25 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
-import run.freefall.android.agent.AgentLoop
 import run.freefall.android.MainActivity
 import run.freefall.android.R
+import run.freefall.android.agent.AgentLoop
 
 class AgentForegroundService : Service() {
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private val restartRunnable = Runnable {
+        if (!stopped) {
+            try {
+                recognizer?.startListening(speechIntent())
+            } catch (_: Throwable) {
+                // Ignore transient SpeechRecognizer restart failures.
+            }
+        }
+    }
+
     private var recognizer: SpeechRecognizer? = null
     private var stopped = false
-    private var scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var agentJob: Job? = null
     private lateinit var agent: AgentLoop
 
@@ -50,9 +63,10 @@ class AgentForegroundService : Service() {
 
     private fun beginSpeechRecognition() {
         if (!SpeechRecognizer.isRecognitionAvailable(this)) {
-            stopSelf()
+            stopListening()
             return
         }
+        mainHandler.removeCallbacks(restartRunnable)
         recognizer?.destroy()
         recognizer = SpeechRecognizer.createSpeechRecognizer(this).apply {
             setRecognitionListener(object : RecognitionListener {
@@ -62,17 +76,18 @@ class AgentForegroundService : Service() {
                 override fun onBufferReceived(buffer: ByteArray?) = Unit
                 override fun onEndOfSpeech() = Unit
                 override fun onEvent(eventType: Int, params: android.os.Bundle?) = Unit
-                override fun onPartialResults(partialResults: android.os.Bundle?) {
-                    // Partial hypotheses are deliberately not sent to the agent; wait for a final utterance.
-                }
+                override fun onPartialResults(partialResults: android.os.Bundle?) = Unit
+
                 override fun onResults(results: android.os.Bundle?) {
                     val words = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
                     if (!words.isNullOrBlank()) {
                         val phrase = words.trim().lowercase().trimEnd('.', '!', '?', ',')
                         if (phrase in STOP_LISTENING_PHRASES) {
                             stopListening()
+                            return
                         } else if (phrase in STOP_TASK_PHRASES) {
                             agentJob?.cancel()
+                            agentJob = null
                             showStatus("Current request stopped; listening remains on.")
                         } else {
                             agentJob?.cancel()
@@ -87,8 +102,9 @@ class AgentForegroundService : Service() {
                             }
                         }
                     }
-                    listenAgain()
+                    if (!stopped) listenAgain()
                 }
+
                 override fun onError(error: Int) {
                     if (error != SpeechRecognizer.ERROR_NO_MATCH && error != SpeechRecognizer.ERROR_SPEECH_TIMEOUT) {
                         showStatus("Voice recognition paused (error $error). Retrying…")
@@ -101,10 +117,11 @@ class AgentForegroundService : Service() {
     }
 
     private fun listenAgain() {
+        mainHandler.removeCallbacks(restartRunnable)
         recognizer?.cancel()
-        android.os.Handler(mainLooper).postDelayed({
-            if (!stopped) runCatching { recognizer?.startListening(speechIntent()) }
-        }, RESTART_DELAY_MS)
+        if (!stopped) {
+            mainHandler.postDelayed(restartRunnable, RESTART_DELAY_MS)
+        }
     }
 
     private fun speechIntent() = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
@@ -115,6 +132,10 @@ class AgentForegroundService : Service() {
 
     private fun stopListening() {
         stopped = true
+        active = false
+        mainHandler.removeCallbacks(restartRunnable)
+        agentJob?.cancel()
+        agentJob = null
         recognizer?.cancel()
         recognizer?.destroy()
         recognizer = null
@@ -168,6 +189,8 @@ class AgentForegroundService : Service() {
     override fun onDestroy() {
         stopped = true
         active = false
+        mainHandler.removeCallbacks(restartRunnable)
+        agentJob?.cancel()
         scope.cancel()
         recognizer?.destroy()
         recognizer = null
