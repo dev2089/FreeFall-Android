@@ -20,6 +20,17 @@
 
 Freefall is a voice and screen agent for macOS that works with any model: OpenAI, Anthropic, Google Gemini, OpenRouter or a model running on your own machine. It streams your screen and your voice, starts acting while you are still talking, and hands quick judgments to a fast decision model so the big model only plans.
 
+## Android client (experimental)
+
+This repository also contains an early Android phone-client prototype in
+[`clients/android`](clients/android/README.md). It currently has continuous
+voice input, Accessibility-based screen control, and configurable direct AI
+provider presets. It is **not yet integrated with FreeFall's shared brain and
+WebSocket protocol**, and it is **not a release-ready APK**. The build, security,
+device, and upstream-contribution gates are tracked in the
+[Android release scorecard](clients/android/RELEASE_SCORECARD.md). Do not treat
+the prototype as a finished or safety-reviewed phone agent.
+
 ## Install
 
 macOS 14 or later on Apple silicon; Intel Macs are not supported ([see below](#intel-mac)). Windows and Linux are in preview: a Windows MSI (not signed yet) and a Linux AppImage are on the [releases page](https://github.com/walidboulanouar/freefall/releases).
