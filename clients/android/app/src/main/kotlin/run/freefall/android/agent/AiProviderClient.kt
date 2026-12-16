@@ -10,6 +10,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import run.freefall.android.provider.ProviderPreset
 import run.freefall.android.provider.ProviderProfile
+import run.freefall.android.provider.validateProviderProfile
 import java.io.ByteArrayOutputStream
 import java.util.concurrent.TimeUnit
 import kotlin.coroutines.resume
@@ -27,6 +28,7 @@ class AiProviderClient(
         .build(),
 ) {
     suspend fun plan(profile: ProviderProfile, apiKey: String, requestText: String, screenJpeg: ByteArray, screenJson: String): String {
+        validateProviderProfile(profile)?.let { throw IllegalArgumentException(it) }
         require(apiKey.isNotBlank()) { "Add an API key for the selected provider." }
         val request = when (profile.preset) {
             ProviderPreset.ANTHROPIC -> anthropicRequest(profile, apiKey, requestText, screenJpeg, screenJson)
@@ -126,7 +128,7 @@ class AiProviderClient(
         val call: Call = http.newCall(request)
         continuation.invokeOnCancellation { call.cancel() }
         call.enqueue(object : okhttp3.Callback {
-            override fun onFailure(call: Call, error: java.io.IOException) {
+            override fun onFailure(call: Call, e: java.io.IOException) {
                 if (continuation.isActive) continuation.resumeWithException(ProviderCallException("Provider connection failed. Check the network and provider address."))
             }
 
@@ -136,7 +138,7 @@ class AiProviderClient(
                         if (!it.isSuccessful) {
                             throw ProviderCallException("Provider returned HTTP ${it.code}. Check the selected model and API key.")
                         }
-                        val text = it.body?.let(::readBoundedBody).orEmpty()
+                        val text = readBoundedBody(it.body)
                         if (text.isBlank()) throw ProviderCallException("Provider returned an empty response.")
                         val output = extractText(JSONObject(text), request.url.encodedPath)
                         if (output.isBlank()) throw ProviderCallException("Provider returned no action plan.")
@@ -188,7 +190,7 @@ class AiProviderClient(
         return output.toString(Charsets.UTF_8.name())
     }
 
-    private fun endpoint(base: String, route: String): String = "${base.trimEnd('/')}/${route.trimStart('/')}"
+    private fun endpoint(base: String, route: String): String = "${base.trim().trimEnd('/')}/${route.trimStart('/')}"
 
     private fun encodePath(value: String) = java.net.URLEncoder.encode(value, Charsets.UTF_8.name()).replace("+", "%20")
 
