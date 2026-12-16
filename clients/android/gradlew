@@ -1,0 +1,5 @@
+#!/bin/sh
+set -eu
+PRG="$0"
+APP_HOME=$(CDPATH= cd -- "$(dirname -- "$PRG")" && pwd)
+exec java -classpath "$APP_HOME/gradle/wrapper/gradle-wrapper.jar" org.gradle.wrapper.GradleWrapperMain "$@"

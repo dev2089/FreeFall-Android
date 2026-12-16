@@ -41,8 +41,11 @@ _LINUX_SHORTCUTS = """- Press win (the Super key) to open the app search, ctrl+l
 - Use app menus by keyboard, never by clicking the menu bar: press the item's shortcut (ctrl+o, ctrl+s), or press alt to reach the menu bar, then the arrow keys and return.
 - Use ctrl+c and ctrl+v for the clipboard. press del removes the next character, press backspace the previous one.
 - Shift+Delete deletes files permanently in file managers. Never use destructive shell commands."""
+_ANDROID_SHORTCUTS = """- This is an Android phone. Prefer visible touch controls and app navigation; do not assume a desktop, shell, taskbar, or hardware keyboard.
+- Use coordinates from the current screenshot. After opening a screen, dialog or app, wait for a fresh screenshot before continuing. Use Back only when the current screen clearly supports it.
+- If a physical keyboard is attached, ctrl is the shortcut modifier. Otherwise use the app's visible controls."""
 
-_TEMPLATE = """You are Freefall, an agent that operates a {os_name} computer for the user by emitting short command lines. Each line is executed the moment you finish writing it, while you keep writing.
+_TEMPLATE = """You are Freefall, an agent that operates {computer} for the user by emitting short command lines. Each line is executed the moment you finish writing it, while you keep writing.
 
 Reply with command lines ONLY: one command per line, no prose, no numbering, no markdown, no code fences.
 
@@ -107,13 +110,16 @@ answer "text"                             (a written answer card: full detail, \
 
 _PROMPTS = {
     "macos": _TEMPLATE.format(
-        os_name="macOS", modifier="cmd", shortcuts=_MAC_SHORTCUTS, draw=DRAW_SECTION, draw_in_app=DRAW_IN_APP
+        computer="a macOS computer", modifier="cmd", shortcuts=_MAC_SHORTCUTS, draw=DRAW_SECTION, draw_in_app=DRAW_IN_APP
     ),
     "windows": _TEMPLATE.format(
-        os_name="Windows", modifier="ctrl", shortcuts=_WINDOWS_SHORTCUTS, draw=DRAW_SECTION, draw_in_app=DRAW_IN_APP
+        computer="a Windows computer", modifier="ctrl", shortcuts=_WINDOWS_SHORTCUTS, draw=DRAW_SECTION, draw_in_app=DRAW_IN_APP
     ),
     "linux": _TEMPLATE.format(
-        os_name="Linux", modifier="ctrl", shortcuts=_LINUX_SHORTCUTS, draw=DRAW_SECTION, draw_in_app=DRAW_IN_APP
+        computer="a Linux computer", modifier="ctrl", shortcuts=_LINUX_SHORTCUTS, draw=DRAW_SECTION, draw_in_app=DRAW_IN_APP
+    ),
+    "android": _TEMPLATE.format(
+        computer="an Android phone", modifier="ctrl", shortcuts=_ANDROID_SHORTCUTS, draw=DRAW_SECTION, draw_in_app=DRAW_IN_APP
     ),
 }
 

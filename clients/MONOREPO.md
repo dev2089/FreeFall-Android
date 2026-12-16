@@ -14,6 +14,7 @@ app/                       macOS client (Swift app, headless client, FixtureApp)
 clients/
   protocol/                Rust: the wire contract (events, envelope, payloads) for clients and the Rust brain
   core/                    Rust: session, safety, privacy, fakes (Windows and Linux); re-exports protocol
+  android/                 Kotlin: Android phone client (Accessibility, screen capture, foreground voice)
   brain/pycompat/          Rust brain: how Python's str and re read text (generated tables, pattern translator)
   brain/gate/              Rust brain, phase 1: the safety gate's deny and key-combination rules
   brain/lines/             Rust brain, phase 2a: the command line grammar, key names and draw lines
@@ -81,8 +82,9 @@ The brain stays Python and ships inside each installer.
   goes to the brain.
 - Esc twice stops everything. A client without UI denies every confirmation.
 - Guide mode never acts: the client refuses every input-posting line itself.
-- `session.create` names the client's `platform` (macos, windows, linux), so
-  the brain plans ctrl shortcuts on Windows and Linux.
+- `session.create` names the client's `platform` (android, macos, windows,
+  linux), so the brain uses touch-first guidance on Android, ctrl shortcuts on
+  Windows and Linux, and cmd on macOS.
 - The brain listens on loopback only.
 
 ## Help wanted: first tasks

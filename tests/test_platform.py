@@ -1,5 +1,5 @@
-"""`platform` in session.create: the planner, the safety gate and instant
-commands use ctrl shortcuts for Windows and Linux clients, cmd for macOS."""
+"""`platform` in session.create: the planner, safety gate and instant
+commands use ctrl for Android, Windows and Linux, cmd for macOS."""
 
 import asyncio
 import json
@@ -51,6 +51,14 @@ def test_macos_prompt_and_the_fallback_to_the_brains_own_os(monkeypatch):
     assert "0-1000 grid" in system_prompt("norm1000", platform="windows")
 
 
+def test_android_prompt_is_touch_first():
+    prompt = system_prompt(platform="android")
+    assert "operates an Android phone" in prompt
+    assert "Android phone" in prompt and "visible touch controls" in prompt
+    assert "do not assume a desktop, shell, taskbar, or hardware keyboard" in prompt
+    assert "ctrl is the shortcut modifier" in prompt
+
+
 def test_session_create_reads_the_platform(monkeypatch):
     async def create(**extra):
         s = Session(Config(provider="fake", decider="fake"))
@@ -65,6 +73,9 @@ def test_session_create_reads_the_platform(monkeypatch):
     platform, planner, gate = asyncio.run(create(platform="windows"))
     assert (platform, planner, gate.platform) == ("windows", "windows", "windows")
     assert {"shift", "forwarddelete"} in gate.confirm_combos
+    android, android_planner, android_gate = asyncio.run(create(platform="android", confirmations=False))
+    assert (android, android_planner, android_gate.platform) == ("android", "android", "android")
+    assert android_gate.confirmations is False
     # No platform named (older clients): the brain's own OS, here a Mac.
     as_brain_host(monkeypatch, "macos")
     platform, planner, gate = asyncio.run(create())
@@ -74,7 +85,7 @@ def test_session_create_reads_the_platform(monkeypatch):
         asyncio.run(create(platform="beos"))
     with pytest.raises(ValueError):
         asyncio.run(create(platform=["windows"]))
-    assert PLATFORMS == ("macos", "windows", "linux")
+    assert PLATFORMS == ("macos", "windows", "linux", "android")
 
 
 def test_gate_uses_the_clients_platform_not_the_brains(monkeypatch):

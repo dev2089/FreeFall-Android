@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "urn:freefall:protocol:v1",
   "title": "Freefall client-brain protocol v1",
-  "description": "One WebSocket per session. Text frames carry one JSON envelope each and validate against this schema. Binary frames carry media (see x-media). Every client (macOS, Windows, Linux) and the brain are checked against this file by tests.",
+  "description": "One WebSocket per session. Text frames carry one JSON envelope each and validate against this schema. Binary frames carry media (see x-media). Every client (Android, macOS, Windows, Linux) and the brain are checked against this file by tests.",
   "x-version": 1,
   "x-endpoint": {
     "path": "/v1/session",
@@ -147,10 +147,13 @@
         "drive_consent": {"type": "boolean"},
         "capture": {"enum": ["screen", "app"]},
         "confirmations": {"type": "boolean"},
-        "platform": {"enum": ["macos", "windows", "linux"], "description": "The keyboard the planner writes for: ctrl shortcuts on windows and linux, cmd on macos. Absent: the brain assumes its own OS."},
+        "platform": {"enum": ["android", "macos", "windows", "linux"], "description": "The client platform. Android uses touch-first app guidance and ctrl for an attached hardware keyboard; Windows and Linux use ctrl shortcuts, macOS uses cmd. Absent: the brain assumes its own OS."},
         "app_notes": {"type": "boolean"}
       },
-      "examples": [{"client": "Freefall.app/0.2", "displays": [{"id": 1, "width_pt": 1512, "height_pt": 982, "scale": 2, "origin": [0, 0]}], "modes": ["dry-run"], "mode": "dry-run", "input_backend": "dry-run", "capabilities": ["ax.query", "ax.elements", "live", "voice.out"]}]
+      "examples": [
+        {"client": "Freefall.app/0.2", "displays": [{"id": 1, "width_pt": 1512, "height_pt": 982, "scale": 2, "origin": [0, 0]}], "modes": ["dry-run"], "mode": "dry-run", "input_backend": "dry-run", "capabilities": ["ax.query", "ax.elements", "live", "voice.out"]},
+        {"client": "freefall-android/0.1", "platform": "android", "displays": [{"id": 1, "width_pt": 412, "height_pt": 915, "scale": 1, "origin": [0, 0]}], "modes": ["dry-run", "background", "drive", "guide"], "mode": "dry-run", "input_backend": "accessibility", "confirmations": false, "capabilities": ["ax.query", "ax.elements"]}
+      ]
     },
     "Display": {
       "x-swift": "DisplayInfo", "x-direction": "client-to-brain",
