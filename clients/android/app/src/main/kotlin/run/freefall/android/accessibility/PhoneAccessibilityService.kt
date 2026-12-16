@@ -16,6 +16,7 @@ import android.view.Display
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import kotlinx.coroutines.suspendCancellableCoroutine
+import java.io.ByteArrayOutputStream
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
@@ -43,10 +44,11 @@ class PhoneAccessibilityService : AccessibilityService() {
         val gesture = GestureDescription.Builder()
             .addStroke(GestureDescription.StrokeDescription(path, 0, TAP_DURATION_MS))
             .build()
-        dispatchGesture(gesture, object : GestureResultCallback() {
+        val dispatched = dispatchGesture(gesture, object : GestureResultCallback() {
             override fun onCompleted(gestureDescription: GestureDescription?) = callback(true)
             override fun onCancelled(gestureDescription: GestureDescription?) = callback(false)
         }, null)
+        if (!dispatched) callback(false)
     }
 
     fun swipe(x1: Float, y1: Float, x2: Float, y2: Float, durationMs: Long, callback: (Boolean) -> Unit = {}) {
@@ -54,10 +56,11 @@ class PhoneAccessibilityService : AccessibilityService() {
         val gesture = GestureDescription.Builder()
             .addStroke(GestureDescription.StrokeDescription(path, 0, durationMs.coerceIn(120, 1800)))
             .build()
-        dispatchGesture(gesture, object : GestureResultCallback() {
+        val dispatched = dispatchGesture(gesture, object : GestureResultCallback() {
             override fun onCompleted(gestureDescription: GestureDescription?) = callback(true)
             override fun onCancelled(gestureDescription: GestureDescription?) = callback(false)
         }, null)
+        if (!dispatched) callback(false)
     }
 
     fun pressBack(): Boolean = performGlobalAction(GLOBAL_ACTION_BACK)
@@ -74,7 +77,7 @@ class PhoneAccessibilityService : AccessibilityService() {
             if (!password) {
                 val text = node.text?.toString().orEmpty().take(MAX_NODE_TEXT)
                 val description = node.contentDescription?.toString().orEmpty().take(MAX_NODE_TEXT)
-                val bounds = android.graphics.Rect().also(node::getBoundsInScreen)
+                val bounds = Rect().also(node::getBoundsInScreen)
                 if (text.isNotBlank() || description.isNotBlank() || node.isClickable || node.isEditable) {
                     result += ScreenNode(
                         className = node.className?.toString().orEmpty().take(160),
@@ -89,14 +92,11 @@ class PhoneAccessibilityService : AccessibilityService() {
                     )
                     chars += text.length + description.length
                 }
+                for (i in 0 until node.childCount) {
+                    node.getChild(i)?.let { queue.add(Triple(it, depth + 1, false)) }
+                }
             }
-            if (!password) {
-                for (i in 0 until node.childCount) node.getChild(i)?.let { queue.add(Triple(it, depth + 1, false)) }
-            }
-            if (node !== root) node.recycle()
         }
-        while (queue.isNotEmpty()) queue.removeFirst().first.recycle()
-        root.recycle()
         return result
     }
 
@@ -112,10 +112,7 @@ class PhoneAccessibilityService : AccessibilityService() {
             } else {
                 for (i in 0 until node.childCount) node.getChild(i)?.let(queue::add)
             }
-            if (node !== root) node.recycle()
         }
-        root.recycle()
-        while (queue.isNotEmpty()) queue.removeFirst().recycle()
         return result
     }
 
@@ -135,56 +132,71 @@ class PhoneAccessibilityService : AccessibilityService() {
                         result.hardwareBuffer.close()
                         return
                     }
-                    var source: Bitmap? = null
-                    var scaled: Bitmap? = null
+                    var hardwareBitmap: Bitmap? = null
+                    var softwareBitmap: Bitmap? = null
+                    var workingBitmap: Bitmap? = null
                     try {
                         val buffer: HardwareBuffer = result.hardwareBuffer
-                        val displayWidth = buffer.width
-                        val displayHeight = buffer.height
-                        source = Bitmap.wrapHardwareBuffer(buffer, result.colorSpace)
+                        val displayWidth = buffer.width.coerceAtLeast(1)
+                        val displayHeight = buffer.height.coerceAtLeast(1)
+                        hardwareBitmap = Bitmap.wrapHardwareBuffer(buffer, result.colorSpace)
                         buffer.close()
-                        val bitmap = source ?: throw IllegalStateException("Android returned an empty screen image.")
-                        val ratio = minOf(1f, maxEdge.toFloat() / maxOf(bitmap.width, bitmap.height))
-                        scaled = if (ratio < 1f) Bitmap.createScaledBitmap(
-                            bitmap,
-                            (bitmap.width * ratio).toInt().coerceAtLeast(1),
-                            (bitmap.height * ratio).toInt().coerceAtLeast(1),
-                            true,
-                        ) else bitmap
-                        if (redactBounds.isNotEmpty()) {
-                            val writable = Bitmap.createBitmap(scaled!!.width, scaled!!.height, Bitmap.Config.ARGB_8888)
+                        val wrapped = hardwareBitmap
+                            ?: throw IllegalStateException("Android returned an empty screen image.")
+                        softwareBitmap = wrapped.copy(Bitmap.Config.ARGB_8888, false)
+                            ?: throw IllegalStateException("Could not convert screen image to software bitmap.")
+                        val ratio = minOf(1f, maxEdge.toFloat() / maxOf(softwareBitmap.width, softwareBitmap.height))
+                        val scaled: Bitmap = if (ratio < 1f) {
+                            Bitmap.createScaledBitmap(
+                                softwareBitmap,
+                                (softwareBitmap.width * ratio).toInt().coerceAtLeast(1),
+                                (softwareBitmap.height * ratio).toInt().coerceAtLeast(1),
+                                true,
+                            )
+                        } else {
+                            softwareBitmap
+                        }
+                        workingBitmap = if (redactBounds.isNotEmpty()) {
+                            val writable = Bitmap.createBitmap(scaled.width, scaled.height, Bitmap.Config.ARGB_8888)
                             val canvas = Canvas(writable)
-                            canvas.drawBitmap(scaled!!, 0f, 0f, null)
+                            canvas.drawBitmap(scaled, 0f, 0f, null)
                             val paint = Paint().apply { color = Color.BLACK; style = Paint.Style.FILL }
                             redactBounds.forEach { bounds ->
                                 val imageBounds = Rect(
-                                    (bounds.left * scaled!!.width / displayWidth),
-                                    (bounds.top * scaled!!.height / displayHeight),
-                                    (bounds.right * scaled!!.width / displayWidth),
-                                    (bounds.bottom * scaled!!.height / displayHeight),
+                                    (bounds.left * scaled.width / displayWidth).coerceIn(0, scaled.width),
+                                    (bounds.top * scaled.height / displayHeight).coerceIn(0, scaled.height),
+                                    (bounds.right * scaled.width / displayWidth).coerceIn(0, scaled.width),
+                                    (bounds.bottom * scaled.height / displayHeight).coerceIn(0, scaled.height),
                                 )
                                 canvas.drawRect(imageBounds, paint)
                             }
-                            if (scaled !== source) scaled?.recycle()
-                            scaled = writable
+                            if (scaled !== softwareBitmap) scaled.recycle()
+                            writable
+                        } else {
+                            scaled
                         }
-                        val encoded = java.io.ByteArrayOutputStream().use { output ->
-                            check(scaled!!.compress(Bitmap.CompressFormat.JPEG, quality.coerceIn(35, 90), output))
+                        val encoded = ByteArrayOutputStream().use { output ->
+                            check(workingBitmap.compress(Bitmap.CompressFormat.JPEG, quality.coerceIn(35, 90), output))
                             output.toByteArray()
                         }
-                        continuation.resume(CapturedScreen(encoded, scaled!!.width, scaled!!.height, displayWidth, displayHeight))
+                        continuation.resume(
+                            CapturedScreen(encoded, workingBitmap.width, workingBitmap.height, displayWidth, displayHeight),
+                        )
                     } catch (error: Exception) {
                         continuation.resumeWithException(error)
                     } finally {
-                        if (scaled !== source) scaled?.recycle()
-                        source?.recycle()
+                        if (workingBitmap !== null && workingBitmap !== softwareBitmap) workingBitmap.recycle()
+                        softwareBitmap?.recycle()
+                        hardwareBitmap?.recycle()
                     }
                 }
 
                 override fun onFailure(errorCode: Int) {
-                    if (continuation.isActive) continuation.resumeWithException(
-                        IllegalStateException("Android screen capture failed (code $errorCode)."),
-                    )
+                    if (continuation.isActive) {
+                        continuation.resumeWithException(
+                            IllegalStateException("Android screen capture failed (code $errorCode)."),
+                        )
+                    }
                 }
             })
         }
